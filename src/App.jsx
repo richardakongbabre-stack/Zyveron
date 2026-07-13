@@ -159,7 +159,7 @@ function App() {
     return () => {
       animatedElements.forEach((el) => observer.unobserve(el))
     }
-  }, [])
+  }, [portfolioFilter])
 
   const handleNewsletterSubmit = (e) => {
     e.preventDefault()
