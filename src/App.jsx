@@ -16,6 +16,8 @@ import {
   Code2,
   Check
 } from 'lucide-react'
+import HeroCanvas3D from './components/HeroCanvas3D'
+import CtaCanvas3D from './components/CtaCanvas3D'
 
 // Custom robust brand SVGs
 const GithubIcon = (props) => (
@@ -45,6 +47,85 @@ import portfolioSoftware from './assets/portfolio-software.png'
 
 import './App.css'
 
+// 3D Tilt Hook with Smooth Lerp & Specular Lighting
+function useTilt(ref) {
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+
+    let frameId
+    let targetRotateX = 0
+    let targetRotateY = 0
+    let currentRotateX = 0
+    let currentRotateY = 0
+    let isHovered = false
+
+    const handleMove = (e) => {
+      isHovered = true
+      const rect = el.getBoundingClientRect()
+      const x = e.clientX - rect.left
+      const y = e.clientY - rect.top
+      const cx = rect.width / 2
+      const cy = rect.height / 2
+      targetRotateX = ((y - cy) / cy) * -12
+      targetRotateY = ((x - cx) / cx) * 12
+
+      const glareX = (x / rect.width) * 100
+      const glareY = (y / rect.height) * 100
+      el.style.setProperty('--glare-x', `${glareX}%`)
+      el.style.setProperty('--glare-y', `${glareY}%`)
+      el.style.setProperty('--glare-opacity', '1')
+    }
+
+    const handleLeave = () => {
+      isHovered = false
+      targetRotateX = 0
+      targetRotateY = 0
+      el.style.setProperty('--glare-opacity', '0')
+    }
+
+    const update = () => {
+      currentRotateX += (targetRotateX - currentRotateX) * 0.12
+      currentRotateY += (targetRotateY - currentRotateY) * 0.12
+
+      const scale = isHovered ? 1.025 : 1
+      const translateZ = isHovered ? 15 : 0
+
+      el.style.transform = `perspective(1000px) rotateX(${currentRotateX.toFixed(2)}deg) rotateY(${currentRotateY.toFixed(2)}deg) scale3d(${scale}, ${scale}, ${scale}) translateZ(${translateZ}px)`
+
+      frameId = requestAnimationFrame(update)
+    }
+    frameId = requestAnimationFrame(update)
+
+    el.addEventListener('mousemove', handleMove)
+    el.addEventListener('mouseleave', handleLeave)
+    return () => {
+      cancelAnimationFrame(frameId)
+      el.removeEventListener('mousemove', handleMove)
+      el.removeEventListener('mouseleave', handleLeave)
+    }
+  }, [ref])
+}
+
+// Tilt Card wrapper
+function TiltCard({ children, className = '', style }) {
+  const ref = useRef(null)
+  useTilt(ref)
+  return (
+    <div
+      ref={ref}
+      className={`tilt-card ${className}`}
+      style={{
+        ...style,
+        transformStyle: 'preserve-3d',
+        position: 'relative'
+      }}
+    >
+      {children}
+    </div>
+  )
+}
+
 function App() {
   const [isScrolled, setIsScrolled] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
@@ -52,6 +133,7 @@ function App() {
   const [portfolioFilter, setPortfolioFilter] = useState('all')
   const [emailInput, setEmailInput] = useState('')
   const [newsletterSubscribed, setNewsletterSubscribed] = useState(false)
+  const [scrollY, setScrollY] = useState(0)
 
   // Testimonials Data
   const testimonials = [
@@ -119,14 +201,12 @@ function App() {
     }
   ]
 
-  // Scroll Event for Sticky Navbar
+  // Scroll Event for Sticky Navbar + parallax
   useEffect(() => {
     const handleScroll = () => {
-      if (window.scrollY > 50) {
-        setIsScrolled(true)
-      } else {
-        setIsScrolled(false)
-      }
+      const y = window.scrollY
+      setIsScrolled(y > 50)
+      setScrollY(y)
     }
     window.addEventListener('scroll', handleScroll)
     return () => window.removeEventListener('scroll', handleScroll)
@@ -217,14 +297,15 @@ function App() {
       {/* ===== HERO ===== */}
       <header id="home" className="hero">
         <div className="hero-bg">
-          <div className="hero-orb hero-orb-1"></div>
-          <div className="hero-orb hero-orb-2"></div>
-          <div className="hero-orb hero-orb-3"></div>
+          <div className="hero-orb hero-orb-1" style={{ transform: `translateY(${scrollY * 0.15}px)` }}></div>
+          <div className="hero-orb hero-orb-2" style={{ transform: `translateY(${scrollY * 0.08}px)` }}></div>
+          <div className="hero-orb hero-orb-3" style={{ transform: `translateY(${scrollY * 0.12}px)` }}></div>
           <div className="hero-grid"></div>
+          <HeroCanvas3D />
         </div>
 
         <div className="container">
-          <div className="hero-content">
+          <div className="hero-content" style={{ transform: `translateY(${scrollY * 0.05}px)` }}>
             <div className="hero-badge">
               <span className="dot"></span>
               <span>Next-Gen Engineering</span>
@@ -298,19 +379,21 @@ function App() {
 
           <div className="services-grid stagger-children">
             {services.map((service, index) => (
-              <div key={index} className="service-card animate-on-scroll">
-                <div className="service-icon">{service.icon}</div>
-                <h3>{service.title}</h3>
-                <p>{service.description}</p>
-                <div className="service-features">
-                  {service.features.map((feat, idx) => (
-                    <div key={idx} className="service-feature">
-                      <Check className="w-4 h-4" />
-                      <span>{feat}</span>
-                    </div>
-                  ))}
+              <TiltCard key={index} className="service-card animate-on-scroll">
+                <div className="service-card-inner" style={{ transform: 'translateZ(20px)' }}>
+                  <div className="service-icon">{service.icon}</div>
+                  <h3>{service.title}</h3>
+                  <p>{service.description}</p>
+                  <div className="service-features">
+                    {service.features.map((feat, idx) => (
+                      <div key={idx} className="service-feature">
+                        <Check className="w-4 h-4" />
+                        <span>{feat}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              </TiltCard>
             ))}
           </div>
         </div>
@@ -351,22 +434,19 @@ function App() {
             </div>
 
             <div className="about-stats animate-on-scroll">
-              <div className="stat-card">
-                <div className="stat-number">100%</div>
-                <div className="stat-text">In-house development</div>
-              </div>
-              <div className="stat-card">
-                <div className="stat-number">24/7</div>
-                <div className="stat-text">Support availability</div>
-              </div>
-              <div className="stat-card">
-                <div className="stat-number">4.9★</div>
-                <div className="stat-text">Average client rating</div>
-              </div>
-              <div className="stat-card">
-                <div className="stat-number">15+</div>
-                <div className="stat-text">Tech stack specialities</div>
-              </div>
+              {[
+                { number: '100%', text: 'In-house development' },
+                { number: '24/7', text: 'Support availability' },
+                { number: '4.9★', text: 'Average client rating' },
+                { number: '15+', text: 'Tech stack specialities' },
+              ].map((stat, i) => (
+                <TiltCard key={i} className="stat-card stat-card-3d">
+                  <div className="stat-card-front">
+                    <div className="stat-number">{stat.number}</div>
+                    <div className="stat-text">{stat.text}</div>
+                  </div>
+                </TiltCard>
+              ))}
             </div>
           </div>
         </div>
@@ -383,7 +463,7 @@ function App() {
             </p>
           </div>
 
-          {/* Optional Category Filter tabs for professional feel */}
+          {/* Category Filter */}
           <div style={{ display: 'flex', justifyContent: 'center', gap: '12px', marginBottom: '40px' }} className="animate-on-scroll">
             {['all', 'web', 'mobile', 'software'].map(cat => (
               <button
@@ -395,7 +475,7 @@ function App() {
                   fontSize: '0.875rem',
                   border: '1px solid var(--border)',
                   background: portfolioFilter === cat ? 'var(--gold-gradient)' : 'transparent',
-                  color: portfolioFilter === cat ? '#0A0A0F' : 'var(--text-secondary)',
+                  color: portfolioFilter === cat ? '#040608' : 'var(--text-secondary)',
                   fontWeight: portfolioFilter === cat ? '600' : '400',
                   borderRadius: 'var(--radius-full)'
                 }}
@@ -407,16 +487,17 @@ function App() {
 
           <div className="portfolio-grid stagger-children">
             {filteredPortfolio.map((item) => (
-              <div key={item.id} className="portfolio-card animate-on-scroll">
-                <div className="portfolio-image">
+              <TiltCard key={item.id} className="portfolio-card animate-on-scroll">
+                <div className="portfolio-image" style={{ transformStyle: 'preserve-3d' }}>
                   <img src={item.image} alt={item.title} />
+                  <div className="portfolio-overlay-3d"></div>
                 </div>
                 <div className="portfolio-info">
                   <div className="portfolio-category">{item.category}</div>
                   <h3>{item.title}</h3>
                   <p>{item.description}</p>
                 </div>
-              </div>
+              </TiltCard>
             ))}
           </div>
         </div>
@@ -462,6 +543,7 @@ function App() {
       <section className="cta-section">
         <div className="cta-bg">
           <div className="cta-glow"></div>
+          <CtaCanvas3D />
         </div>
         <div className="container">
           <div className="cta-content animate-on-scroll">
@@ -508,7 +590,19 @@ function App() {
               </div>
             </div>
 
-            <div className="animate-on-scroll" style={{ background: 'var(--bg-secondary)', padding: '40px', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border)' }}>
+            <div
+              className="animate-on-scroll"
+              style={{
+                background: 'var(--liquid-glass-bg)',
+                backdropFilter: 'var(--liquid-glass-blur)',
+                WebkitBackdropFilter: 'var(--liquid-glass-blur)',
+                border: '1px solid var(--liquid-border)',
+                borderTop: '1px solid var(--liquid-border-top)',
+                boxShadow: 'var(--shadow-glass)',
+                padding: '40px',
+                borderRadius: 'var(--radius-lg)'
+              }}
+            >
               <h3 style={{ marginBottom: '16px' }}>Newsletter</h3>
               <p style={{ fontSize: '0.875rem', marginBottom: '24px' }}>
                 Subscribe to receive software engineering tips, tech trends, and Zyveron updates directly in your inbox.
